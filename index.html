@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>電子寵物（MQTT 純顯示端）</title>
+  <style>
+    :root {
+      --bg-top: #0c4a6e;
+      --bg-bottom: #0f172a;
+      --accent: #38bdf8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    .pet-card {
+      width: min(92vw, 440px);
+      padding: 1.6rem;
+      border-radius: 24px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.85rem;
+    }
+
+    .badge {
+      padding: 0.32rem 0.8rem;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 65%, transparent);
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    .stage {
+      position: relative;
+      height: 235px;
+      border-radius: 18px;
+      background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.12), rgba(2, 6, 23, 0.72));
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+
+    .pet-svg {
+      width: 175px;
+      height: 175px;
+      transform-origin: center bottom;
+      animation: breathe 2.2s ease-in-out infinite;
+    }
+
+    .pet-svg.sleepy {
+      filter: brightness(0.72) saturate(0.75);
+      animation: snooze 3.2s ease-in-out infinite;
+    }
+
+    .pet-svg.excited {
+      animation: hop 0.65s ease-in-out infinite;
+    }
+
+    @keyframes breathe {
+      0%, 100% { transform: translateY(0) scaleY(1); }
+      50%      { transform: translateY(-6px) scaleY(1.04); }
+    }
+
+    @keyframes hop {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50%      { transform: translateY(-18px) scale(1.05, 0.96); }
+    }
+
+    @keyframes snooze {
+      0%, 100% { transform: translateY(4px) rotate(-2deg); }
+      50%      { transform: translateY(8px) rotate(2deg); }
+    }
+
+    .stats {
+      margin-top: 1.1rem;
+      display: grid;
+      gap: 0.7rem;
+    }
+
+    .stat-row {
+      display: grid;
+      grid-template-columns: 64px 1fr 44px;
+      gap: 0.6rem;
+      align-items: center;
+      font-size: 0.9rem;
+    }
+
+    .bar {
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+
+    .bar > i {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    .dialogue, .conn {
+      margin-top: 0.85rem;
+      text-align: center;
+    }
+
+    .dialogue { font-size: 0.95rem; color: #cbd5e1; min-height: 1.4em; }
+    .conn { font-size: 0.78rem; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <section class="pet-card">
+    <div class="header">
+      <strong>豆豆（純顯示端）</strong>
+      <span id="moodBadge" class="badge">情緒：等待資料</span>
+    </div>
+
+    <div class="stage">
+      <svg id="petSvg" class="pet-svg" viewBox="0 0 200 200" aria-label="電子寵物">
+        <ellipse cx="100" cy="112" rx="58" ry="52" fill="#fbbf24" />
+        <circle cx="58" cy="64" r="20" fill="#f59e0b" />
+        <circle cx="142" cy="64" r="20" fill="#f59e0b" />
+        <ellipse cx="64" cy="122" rx="11" ry="6" fill="#fb7185" opacity="0.55" />
+        <ellipse cx="136" cy="122" rx="11" ry="6" fill="#fb7185" opacity="0.55" />
+        <g id="eyesOpen">
+          <circle cx="76" cy="104" r="9" fill="#0f172a" />
+          <circle cx="124" cy="104" r="9" fill="#0f172a" />
+          <circle cx="79" cy="101" r="3" fill="#ffffff" />
+          <circle cx="127" cy="101" r="3" fill="#ffffff" />
+        </g>
+        <g id="eyesClosed" style="display:none">
+          <path d="M66 105 Q76 113 86 105" stroke="#0f172a" stroke-width="4" fill="none" stroke-linecap="round" />
+          <path d="M114 105 Q124 113 134 105" stroke="#0f172a" stroke-width="4" fill="none" stroke-linecap="round" />
+        </g>
+        <path id="mouth" d="M86 126 Q100 138 114 126" stroke="#0f172a" stroke-width="4.5" fill="none" stroke-linecap="round" />
+        <text id="bubble" x="146" y="42" font-size="24">⏳</text>
+      </svg>
+    </div>
+
+    <div class="stats">
+      <div class="stat-row">
+        <span>飽足值</span>
+        <div class="bar"><i id="barHunger"></i></div>
+        <span id="valHunger">--</span>
+      </div>
+      <div class="stat-row">
+        <span>心情值</span>
+        <div class="bar"><i id="barMood"></i></div>
+        <span id="valMood">--</span>
+      </div>
+      <div class="stat-row">
+        <span>體力值</span>
+        <div class="bar"><i id="barSleep"></i></div>
+        <span id="valSleep">--</span>
+      </div>
+    </div>
+
+    <p id="dialogue" class="dialogue">等待 Blockly 傳送寵物狀態……</p>
+    <p id="connStatus" class="conn">MQTT：連線中……</p>
+  </section>
+
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+  <script>
+    const MQTT_BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
+    const MQTT_TOPIC = 'smart-pet/meX5J/state';
+
+    let latestState = {
+      hunger: 0,
+      mood: 0,
+      sleep: 0,
+      isSleeping: false
+    };
+
+    const clamp = (n, fallback) => {
+      const num = Number(n);
+      if (!Number.isFinite(num)) return fallback;
+      return Math.max(0, Math.min(100, Math.round(num)));
+    };
+
+    function resolveEmotion(state) {
+      if (state.isSleeping) {
+        return { label: '熟睡中', accent: '#818cf8', bgTop: '#1e1b4b', mouth: 'M94 130 Q100 134 106 130', bubble: '💤', cls: 'sleepy', text: '關燈休息中……' };
+      }
+      if (state.hunger < 30) {
+        return { label: '肚子餓', accent: '#fb923c', bgTop: '#431407', mouth: 'M88 134 Q100 122 112 134', bubble: '🍗', cls: '', text: '好餓喔！' };
+      }
+      if (state.sleep < 25) {
+        return { label: '沒電了', accent: '#a78bfa', bgTop: '#2e1065', mouth: 'M90 131 L110 131', bubble: '🔋', cls: 'sleepy', text: '體力見底了。' };
+      }
+      if (state.mood >= 80) {
+        return { label: '超開心', accent: '#34d399', bgTop: '#064e3b', mouth: 'M84 124 Q100 144 116 124', bubble: '💖', cls: 'excited', text: '狀態滿分！' };
+      }
+      return { label: '平靜', accent: '#38bdf8', bgTop: '#0c4a6e', mouth: 'M86 126 Q100 138 114 126', bubble: '✨', cls: '', text: '一切平穩。' };
+    }
+
+    function applyRemoteState(payload) {
+      if (!payload || typeof payload !== 'object') return;
+
+      latestState = {
+        hunger: clamp(payload.hunger, latestState.hunger),
+        mood: clamp(payload.mood, latestState.mood),
+        sleep: clamp(payload.sleep, latestState.sleep),
+        isSleeping: payload.isSleeping === undefined
+          ? latestState.isSleeping
+          : (payload.isSleeping === true || payload.isSleeping === 'true' || payload.isSleeping === 1)
+      };
+
+      const emo = resolveEmotion(latestState);
+      document.documentElement.style.setProperty('--accent', emo.accent);
+      document.documentElement.style.setProperty('--bg-top', emo.bgTop);
+
+      document.getElementById('moodBadge').textContent = `情緒：${emo.label}`;
+      document.getElementById('mouth').setAttribute('d', emo.mouth);
+      document.getElementById('bubble').textContent = emo.bubble;
+      document.getElementById('dialogue').textContent = emo.text;
+
+      document.getElementById('petSvg').className = `pet-svg ${emo.cls}`;
+      document.getElementById('eyesOpen').style.display = latestState.isSleeping ? 'none' : '';
+      document.getElementById('eyesClosed').style.display = latestState.isSleeping ? '' : '';
+
+      document.getElementById('barHunger').style.width = `${latestState.hunger}%`;
+      document.getElementById('barMood').style.width = `${latestState.mood}%`;
+      document.getElementById('barSleep').style.width = `${latestState.sleep}%`;
+
+      document.getElementById('valHunger').textContent = latestState.hunger;
+      document.getElementById('valMood').textContent = latestState.mood;
+      document.getElementById('valSleep').textContent = latestState.sleep;
+    }
+
+    window.applyRemoteState = applyRemoteState;
+
+    const clientId = `pet-view-${Math.random().toString(16).slice(2, 10)}`;
+    const connStatus = document.getElementById('connStatus');
+    const client = mqtt.connect(MQTT_BROKER_URL, {
+      clientId,
+      clean: true,
+      reconnectPeriod: 3000
+    });
+
+    client.on('connect', () => {
+      connStatus.textContent = `MQTT 已連線，等待 Topic：${MQTT_TOPIC}`;
+      client.subscribe(MQTT_TOPIC, (err) => {
+        if (err) {
+          connStatus.textContent = `訂閱失敗：${err.message}`;
+        }
+      });
+    });
+
+    client.on('reconnect', () => {
+      connStatus.textContent = 'MQTT 斷線重連中……';
+    });
+
+    client.on('error', (err) => {
+      connStatus.textContent = `MQTT 連線錯誤：${err.message}`;
+    });
+
+    client.on('message', (topic, message) => {
+      if (topic !== MQTT_TOPIC) return;
+      try {
+        const data = JSON.parse(message.toString());
+        applyRemoteState(data);
+        connStatus.textContent = `已同步（${new Date().toLocaleTimeString()}）`;
+      } catch (err) {
+        console.warn('收到非 JSON 訊息，已略過：', message.toString());
+      }
+    });
+  </script>
+</body>
+</html>
